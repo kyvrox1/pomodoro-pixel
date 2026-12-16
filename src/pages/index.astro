@@ -1,0 +1,773 @@
+---
+// Main page - Pomodoro Pixel
+import '../styles/global.css';
+import { backgrounds, getBackgroundsForMode, BackgroundConfig } from '../lib/backgrounds';
+import { storage, type Profile, type UserSettings, type SessionStats, type Badge, type TimerMode, type CustomTimerSettings, type TimerPreset } from '../lib/storage';
+import { audioEngine, type MusicVariant, type SoundVariant } from '../lib/audio';
+import { t, type Language, formatTime, getBadgeTranslation } from '../lib/i18n';
+---
+
+<!DOCTYPE html>
+<html lang="pl" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Pomodoro Pixel - Twój produktywny timer w stylu pikselowym z generatywną muzyką i świątecznym trybem" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Pomodoro Pixel | Timer Pomodoro z trybem pikselowym</title>
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="Pomodoro Pixel" />
+  <meta property="og:description" content="Prosty, piękny i darmowy timer Pomodoro z trybem pikselowym, generatywną muzyką lo-fi i świątecznym klimatem" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Preconnect for fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#22d3ee" />
+  <link rel="apple-touch-icon" href="/favicon.svg" />
+</head>
+<body class="h-full flex flex-col transition-colors duration-300">
+  <!-- Background Canvas -->
+  <canvas id="bg-canvas" class="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Holiday Snow Overlay -->
+  <div id="holiday-snow" class="holiday-snow hidden" aria-hidden="true"></div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Main App -->
+  <div id="app" class="flex-1 flex flex-col min-h-0">
+    <!-- Header -->
+    <header class="header px-4 py-4 sm:px-6 sm:py-5" role="banner">
+      <div class="max-w-4xl mx-auto flex items-center justify-between gap-4">
+        <!-- Logo/Title -->
+        <div class="flex items-center gap-3">
+          <div class="timer-icon w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-xl bg-[var(--color-accent)] text-[var(--color-bg)] shadow-lg pixel-mode:rounded-none pixel-mode:border-2 pixel-mode:border-[var(--color-accent)] pixel-mode:shadow-[3px_3px_0_0_var(--color-shadow)]" aria-hidden="true">
+            <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold" style="color: var(--color-fg);">Pomodoro Pixel</h1>
+            <p class="text-xs sm:text-sm" style="color: var(--color-fg-muted);">Twój produktywny timer</p>
+          </div>
+        </div>
+
+        <!-- Top Actions -->
+        <div class="flex items-center gap-2">
+          <!-- Music Toggle -->
+          <button id="music-toggle" class="btn btn-ghost p-2" aria-label="Muzyka on/off" title="Muzyka (M)">
+            <svg id="music-icon-on" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1a1 1 0 011 1v3.586l1.707-1.707a1 1 0 011.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414L5.586 15z" />
+            </svg>
+            <svg id="music-icon-off" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1a1 1 0 011 1v3.586l1.707-1.707a1 1 0 011.414 1.414l3-3a1 1 0 010-1.414L5.586 5H4a1 1 0 01-1-1v-4a1 1 0 011-1h1a1 1 0 011 1v4.586l3.707-3.707a1 1 0 011.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414L5.586 5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17l-12-12m12 0a9 9 0 00-12.728 0m12.728 0a5 5 0 00-7.072 0" />
+            </svg>
+          </button>
+
+          <!-- Theme Toggle -->
+          <button id="theme-toggle" class="btn btn-ghost p-2" aria-label="Przełącz motyw pikselowy" title="Motyw (T)">
+            <svg id="theme-icon-normal" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <rect x="2" y="3" width="20" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 21h8M12 17v4" />
+            </svg>
+            <svg id="theme-icon-pixel" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <rect x="2" y="3" width="20" height="14" rx="1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 8h4M6 12h4M14 8h4M14 12h4" />
+            </svg>
+          </button>
+
+          <!-- Holiday Toggle -->
+          <button id="holiday-toggle" class="btn btn-ghost p-2" aria-label="Tryb świąteczny" title="Święta">
+            <svg id="holiday-icon-off" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+            <svg id="holiday-icon-on" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v6m3-3H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </button>
+
+          <!-- Settings Button -->
+          <button id="settings-btn" class="btn btn-ghost p-2" aria-label="Ustawienia" title="Ustawienia (,)">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+
+          <!-- Profile Button -->
+          <button id="profile-btn" class="btn btn-ghost p-2 hidden sm:flex" aria-label="Profil" title="Profil (P)">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:px-6 sm:py-8 overflow-y-auto">
+      <div class="w-full max-w-2xl">
+        <!-- Timer Section -->
+        <section id="timer-section" class="card animate-fade-in" aria-labelledby="timer-heading">
+          <div id="timer-root">
+            <!-- Timer will be rendered by JS -->
+          </div>
+        </section>
+
+        <!-- Quick Stats Bar -->
+        <section id="quick-stats" class="grid grid-cols-3 gap-3 mt-6 animate-slide-up" aria-label="Szybkie statystyki">
+          <div class="stat-card card p-4 text-center">
+            <div class="stat-value text-2xl sm:text-3xl font-mono font-bold" id="stat-pomodoros" style="color: var(--color-accent);">0</div>
+            <div class="stat-label text-xs sm:text-sm mt-1" style="color: var(--color-fg-muted);">Pomodory</div>
+          </div>
+          <div class="stat-card card p-4 text-center">
+            <div class="stat-value text-2xl sm:text-3xl font-mono font-bold" id="stat-streak" style="color: var(--color-work);">0</div>
+            <div class="stat-label text-xs sm:text-sm mt-1" style="color: var(--color-fg-muted);">Seria dni</div>
+          </div>
+          <div class="stat-card card p-4 text-center">
+            <div class="stat-value text-2xl sm:text-3xl font-mono font-bold" id="stat-focus" style="color: var(--color-break);">0h</div>
+            <div class="stat-label text-xs sm:text-sm mt-1" style="color: var(--color-fg-muted);">Focus time</div>
+          </div>
+        </section>
+
+        <!-- Today's Sessions -->
+        <section id="today-sessions" class="mt-6 animate-slide-up" style="display: none;">
+          <h2 class="text-lg font-semibold mb-3" style="color: var(--color-fg);">Dziś</h2>
+          <div id="sessions-list" class="space-y-2"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer px-4 py-4 sm:px-6 sm:py-5 border-t" style="border-color: var(--color-border);">
+      <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm" style="color: var(--color-fg-muted);">
+        <p>Pomodoro Pixel — w pełni darmowy, open source, bez logowania</p>
+        <div class="flex items-center gap-4">
+          <a href="https://github.com" target="_blank" rel="noopener" class="hover:text-[var(--color-accent)] transition-colors">GitHub</a>
+          <a href="#shortcuts" class="hover:text-[var(--color-accent)] transition-colors">Skróty</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-content">
+      <div class="p-6 border-b" style="border-color: var(--color-border);">
+        <div class="flex items-center justify-between">
+          <h2 id="settings-title" class="text-xl font-bold" style="color: var(--color-fg);">Ustawienia</h2>
+          <button id="settings-close" class="btn btn-ghost p-2" aria-label="Zamknij">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-6 max-h-[60vh] overflow-y-auto">
+        <!-- Tabs -->
+        <div class="settings-tabs flex flex-wrap gap-2 mb-6 border-b" style="border-color: var(--color-border);" role="tablist">
+          <button class="tab-btn px-4 py-2 text-sm font-medium rounded-t-lg" role="tab" data-tab="general" aria-selected="true">Ogólne</button>
+          <button class="tab-btn px-4 py-2 text-sm font-medium rounded-t-lg" role="tab" data-tab="timer" aria-selected="false">Timer</button>
+          <button class="tab-btn px-4 py-2 text-sm font-medium rounded-t-lg" role="tab" data-tab="audio" aria-selected="false">Dźwięk</button>
+          <button class="tab-btn px-4 py-2 text-sm font-medium rounded-t-lg" role="tab" data-tab="appearance" aria-selected="false">Wygląd</button>
+          <button class="tab-btn px-4 py-2 text-sm font-medium rounded-t-lg" role="tab" data-tab="data" aria-selected="false">Dane</button>
+        </div>
+
+        <!-- Tab Panels -->
+        <div id="tab-general" class="tab-panel space-y-6" role="tabpanel">
+          <!-- Language -->
+          <div>
+            <label class="label" for="setting-language">Język</label>
+            <select id="setting-language" class="input">
+              <option value="pl">Polski</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+
+          <!-- Notifications -->
+          <div class="flex items-center justify-between">
+            <div>
+              <label class="label" for="setting-notifications">Powiadomienia przeglądarki</label>
+              <p class="text-xs mt-0.5" style="color: var(--color-fg-muted);">Powiadomienia o końcu sesji</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="setting-notifications" />
+              <span class="toggle-track"></span>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- Auto-save -->
+          <div class="flex items-center justify-between">
+            <div>
+              <label class="label" for="setting-autosave">Automatyczny zapis</label>
+              <p class="text-xs mt-0.5" style="color: var(--color-fg-muted);">Zapisuj zmiany natychmiast</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="setting-autosave" />
+              <span class="toggle-track"></span>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- Reduced motion -->
+          <div class="flex items-center justify-between">
+            <div>
+              <label class="label" for="setting-reduced-motion">Zredukowane animacje</label>
+              <p class="text-xs mt-0.5" style="color: var(--color-fg-muted);">Wyłącz animacje dla lepszej wydajności</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="setting-reduced-motion" />
+              <span class="toggle-track"></span>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div id="tab-timer" class="tab-panel hidden space-y-6" role="tabpanel">
+          <!-- Work duration -->
+          <div>
+            <label class="label" for="setting-work-duration">Czas pracy (minuty)</label>
+            <input type="number" id="setting-work-duration" class="input" min="1" max="120" step="1" />
+          </div>
+
+          <!-- Break duration -->
+          <div>
+            <label class="label" for="setting-break-duration">Czas przerwy (minuty)</label>
+            <input type="number" id="setting-break-duration" class="input" min="1" max="60" step="1" />
+          </div>
+
+          <!-- Long break duration -->
+          <div>
+            <label class="label" for="setting-long-break-duration">Czas długiej przerwy (minuty)</label>
+            <input type="number" id="setting-long-break-duration" class="input" min="5" max="120" step="1" />
+          </div>
+
+          <!-- Sessions before long break -->
+          <div>
+            <label class="label" for="setting-sessions-long-break">Sesje przed długą przerwą</label>
+            <input type="number" id="setting-sessions-long-break" class="input" min="1" max="10" step="1" />
+          </div>
+
+          <!-- Auto-start breaks -->
+          <div class="flex items-center justify-between">
+            <div>
+              <label class="label" for="setting-auto-breaks">Auto-start przerw</label>
+              <p class="text-xs mt-0.5" style="color: var(--color-fg-muted);">Automatycznie rozpoczynaj przerwę po pracy</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="setting-auto-breaks" />
+              <span class="toggle-track"></span>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- Auto-start work -->
+          <div class="flex items-center justify-between">
+            <div>
+              <label class="label" for="setting-auto-work">Auto-start pracy</label>
+              <p class="text-xs mt-0.5" style="color: var(--color-fg-muted);">Automatycznie rozpoczynaj pracę po przerwie</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="setting-auto-work" />
+              <span class="toggle-track"></span>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- Presets -->
+          <div>
+            <label class="label">Presety timerów</label>
+            <div id="presets-list" class="space-y-2"></div>
+            <button id="add-preset-btn" class="btn btn-secondary mt-3 w-full sm:w-auto">+ Dodaj preset</button>
+          </div>
+        </div>
+
+        <div id="tab-audio" class="tab-panel hidden space-y-6" role="tabpanel">
+          <!-- Music enabled -->
+          <div class="flex items-center justify-between">
+            <div>
+              <label class="label" for="setting-music-enabled">Muzyka w tle</label>
+              <p class="text-xs mt-0.5" style="color: var(--color-fg-muted);">Generatywne lo-fi / ambient / świąteczne</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="setting-music-enabled" />
+              <span class="toggle-track"></span>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- Music variant -->
+          <div>
+            <label class="label" for="setting-music-variant">Wariant muzyki</label>
+            <select id="setting-music-variant" class="input">
+              <option value="lofi">Lo-fi beats</option>
+              <option value="ambient">Ambient</option>
+              <option value="holiday">Świąteczna</option>
+              <option value="none">Wyłączona</option>
+            </select>
+          </div>
+
+          <!-- Music volume -->
+          <div>
+            <label class="label flex items-center justify-between" for="setting-music-volume">
+              Głośność muzyki
+              <span id="music-volume-value" class="text-xs">30%</span>
+            </label>
+            <input type="range" id="setting-music-volume" class="w-full" min="0" max="100" step="5" />
+          </div>
+
+          <!-- Sound enabled -->
+          <div class="flex items-center justify-between">
+            <div>
+              <label class="label" for="setting-sound-enabled">Dźwięki powiadomień</label>
+              <p class="text-xs mt-0.5" style="color: var(--color-fg-muted);">Dźwięk na koniec sesji</p>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="setting-sound-enabled" />
+              <span class="toggle-track"></span>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- Sound variant -->
+          <div>
+            <label class="label" for="setting-sound-variant">Wariant dźwięku</label>
+            <select id="setting-sound-variant" class="input">
+              <option value="soft">Miękki</option>
+              <option value="mechanical">Mechaniczny</option>
+              <option value="digital">Cyfrowy</option>
+              <option value="nature">Przyrodniczy</option>
+              <option value="holiday">Świąteczny</option>
+            </select>
+          </div>
+
+          <!-- Test sound button -->
+          <button id="test-sound-btn" class="btn btn-secondary w-full sm:w-auto">Testuj dźwięk</button>
+        </div>
+
+        <div id="tab-appearance" class="tab-panel hidden space-y-6" role="tabpanel">
+          <!-- Theme -->
+          <div>
+            <label class="label">Motyw</label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="theme-option card p-4 text-center cursor-pointer" data-theme="normal">
+                <div class="text-3xl mb-2">🌙</div>
+                <div class="font-medium">Normalny</div>
+                <div class="text-xs mt-1" style="color: var(--color-fg-muted);">Nowoczesny design</div>
+              </label>
+              <label class="theme-option card p-4 text-center cursor-pointer" data-theme="pixel">
+                <div class="text-3xl mb-2">🎮</div>
+                <div class="font-medium">Pikselowy</div>
+                <div class="text-xs mt-1" style="color: var(--color-fg-muted);">Styl 8-bit</div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Holiday mode -->
+          <div>
+            <label class="label">Tryb świąteczny</label>
+            <div class="grid grid-cols-3 gap-3">
+              <label class="holiday-option card p-4 text-center cursor-pointer" data-holiday="off">
+                <div class="text-3xl mb-2">❄️</div>
+                <div class="font-medium">Wyłączony</div>
+              </label>
+              <label class="holiday-option card p-4 text-center cursor-pointer" data-holiday="auto">
+                <div class="text-3xl mb-2">🎄</div>
+                <div class="font-medium">Automatyczny</div>
+                <div class="text-xs mt-1" style="color: var(--color-fg-muted);">Grudzień</div>
+              </label>
+              <label class="holiday-option card p-4 text-center cursor-pointer" data-holiday="on">
+                <div class="text-3xl mb-2">🎁</div>
+                <div class="font-medium">Włączony</div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Background -->
+          <div>
+            <label class="label">Tło</label>
+            <div id="backgrounds-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+          </div>
+        </div>
+
+        <div id="tab-data" class="tab-panel hidden space-y-6" role="tabpanel">
+          <!-- Recovery Code -->
+          <div class="card p-4" style="background: var(--color-bg-elevated);">
+            <h3 class="font-semibold mb-3" style="color: var(--color-fg);">Kod odzyskiwania konta</h3>
+            <p class="text-sm mb-4" style="color: var(--color-fg-muted);">Ten kod to jedyny sposób na odzyskanie profilu. Zapisz go bezpiecznie!</p>
+
+            <div class="space-y-3">
+              <div>
+                <label class="label text-xs">HEX (64 znaki)</label>
+                <div class="flex gap-2">
+                  <input type="text" id="recovery-hex" class="input font-mono text-xs" readonly />
+                  <button id="copy-hex" class="btn btn-secondary px-3 py-2 whitespace-nowrap">Kopiuj</button>
+                </div>
+              </div>
+              <div>
+                <label class="label text-xs">Mnemonik (12 słów)</label>
+                <div class="flex gap-2">
+                  <input type="text" id="recovery-mnemonic" class="input font-mono text-xs" readonly />
+                  <button id="copy-mnemonic" class="btn btn-secondary px-3 py-2 whitespace-nowrap">Kopiuj</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Import/Export -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="card p-4">
+              <h3 class="font-semibold mb-3" style="color: var(--color-fg);">Eksport</h3>
+              <div class="space-y-2">
+                <button id="export-json" class="btn btn-secondary w-full justify-start">Eksportuj JSON</button>
+                <button id="export-save" class="btn btn-primary w-full justify-start">Eksportuj plik zapisu</button>
+              </div>
+            </div>
+            <div class="card p-4">
+              <h3 class="font-semibold mb-3" style="color: var(--color-fg);">Import</h3>
+              <div class="space-y-2">
+                <input type="file" id="import-json" accept=".json" class="hidden" />
+                <button id="import-json-btn" class="btn btn-secondary w-full justify-start">Importuj JSON</button>
+                <input type="file" id="import-save" accept=".json" class="hidden" />
+                <button id="import-save-btn" class="btn btn-secondary w-full justify-start">Importuj plik zapisu</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recovery -->
+          <div class="card p-4" style="background: var(--color-bg-elevated);">
+            <h3 class="font-semibold mb-3" style="color: var(--color-fg);">Odzyskaj konto</h3>
+            <p class="text-sm mb-3" style="color: var(--color-fg-muted);">Masz kod odzyskiwania? Wpisz go tutaj.</p>
+            <div class="flex gap-2">
+              <input type="text" id="recovery-input" class="input flex-1 font-mono text-sm" placeholder="Wklej kod HEX lub mnemonik..." />
+              <button id="recovery-btn" class="btn btn-primary">Odzyskaj</button>
+            </div>
+          </div>
+
+          <!-- Reset -->
+          <div class="card p-4 border border-red-500/30" style="background: rgba(220, 38, 38, 0.1);">
+            <h3 class="font-semibold mb-2 text-red-400">Zresetuj wszystko</h3>
+            <p class="text-sm mb-3" style="color: var(--color-fg-muted);">Usunie profil, statystyki, odzniki i ustawienia. Nie da się cofnąć.</p>
+            <button id="reset-all-btn" class="btn btn-danger">Zresetuj wszystkie dane</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-6 border-t flex justify-end gap-3" style="border-color: var(--color-border);">
+        <button id="settings-save" class="btn btn-primary">Zapisz</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profile-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+    <div class="modal-content max-w-lg">
+      <div class="p-6 border-b" style="border-color: var(--color-border);">
+        <div class="flex items-center justify-between">
+          <h2 id="profile-title" class="text-xl font-bold" style="color: var(--color-fg);">Profil</h2>
+          <button id="profile-close" class="btn btn-ghost p-2" aria-label="Zamknij">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-6 max-h-[70vh] overflow-y-auto">
+        <!-- Profile Header -->
+        <div class="flex items-center gap-4 mb-6">
+          <div id="avatar-display" class="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center text-3xl sm:text-4xl font-bold" style="background: var(--color-accent); color: var(--color-bg);" aria-hidden="true">?</div>
+          <div class="flex-1">
+            <label class="label" for="profile-nickname">Nazwa użytkownika</label>
+            <input type="text" id="profile-nickname" class="input" maxlength="20" placeholder="Twoja nazwa..." />
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="card mb-6" style="background: var(--color-bg-elevated);">
+          <h3 class="font-semibold mb-4" style="color: var(--color-fg);">Statystyki</h3>
+          <div class="grid grid-cols-2 gap-4">
+            <div class="text-center p-3 rounded-lg" style="background: var(--color-bg);">
+              <div class="text-2xl font-mono font-bold" id="profile-total-pomodoros" style="color: var(--color-accent);">0</div>
+              <div class="text-xs mt-1" style="color: var(--color-fg-muted);">Pomodory</div>
+            </div>
+            <div class="text-center p-3 rounded-lg" style="background: var(--color-bg);">
+              <div class="text-2xl font-mono font-bold" id="profile-work-time" style="color: var(--color-work);">0h</div>
+              <div class="text-xs mt-1" style="color: var(--color-fg-muted);">Czas pracy</div>
+            </div>
+            <div class="text-center p-3 rounded-lg" style="background: var(--color-bg);">
+              <div class="text-2xl font-mono font-bold" id="profile-streak" style="color: var(--color-break);">0</div>
+              <div class="text-xs mt-1" style="color: var(--color-fg-muted);">Seria dni</div>
+            </div>
+            <div class="text-center p-3 rounded-lg" style="background: var(--color-bg);">
+              <div class="text-2xl font-mono font-bold" id="profile-longest-streak" style="color: var(--color-longbreak);">0</div>
+              <div class="text-xs mt-1" style="color: var(--color-fg-muted);">Najdłuższa seria</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Badges -->
+        <div class="mb-6">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-semibold" style="color: var(--color-fg);">Odznaki</h3>
+            <button id="create-badge-btn" class="btn btn-secondary text-sm">+ Utwórz własną</button>
+          </div>
+          <div id="badges-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- Custom Badge Form (hidden initially) -->
+        <div id="custom-badge-form" class="card hidden" style="background: var(--color-bg-elevated);">
+          <h3 class="font-semibold mb-4" style="color: var(--color-fg);">Utwórz własną odznakę</h3>
+          <div class="space-y-4">
+            <div>
+              <label class="label" for="custom-badge-name">Nazwa</label>
+              <input type="text" id="custom-badge-name" class="input" maxlength="30" placeholder="Np. Master Focus" />
+            </div>
+            <div>
+              <label class="label" for="custom-badge-desc">Opis</label>
+              <input type="text" id="custom-badge-desc" class="input" maxlength="100" placeholder="Opis osiągnięcia" />
+            </div>
+            <div>
+              <label class="label" for="custom-badge-icon">Ikona (emoji)</label>
+              <input type="text" id="custom-badge-icon" class="input" maxlength="2" placeholder="🏆" />
+            </div>
+            <div>
+              <label class="label" for="custom-badge-type">Warunek</label>
+              <select id="custom-badge-type" class="input">
+                <option value="count">Liczba pomodorów</option>
+                <option value="streak">Seria dni</option>
+                <option value="timeOfDay">Porą dnia</option>
+              </select>
+            </div>
+            <div id="custom-badge-target-wrapper">
+              <label class="label" for="custom-badge-target">Wartość docelowa</label>
+              <input type="number" id="custom-badge-target" class="input" min="1" max="1000" />
+            </div>
+            <div class="flex gap-2">
+              <button id="custom-badge-save" class="btn btn-primary flex-1">Zapisz odznakę</button>
+              <button id="custom-badge-cancel" class="btn btn-secondary flex-1">Anuluj</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome Modal (first visit) -->
+  <div id="welcome-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="modal-content max-w-md text-center">
+      <div class="p-8">
+        <div class="w-20 h-20 mx-auto mb-6 rounded-2xl flex items-center justify-center text-4xl" style="background: var(--color-accent); color: var(--color-bg);">
+          <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <h2 id="welcome-title" class="text-2xl font-bold mb-2" style="color: var(--color-fg);">Witaj w Pomodoro Pixel!</h2>
+        <p class="mb-6" style="color: var(--color-fg-muted);">Prosty, piękny i w pełni darmowy timer Pomodoro z trybem pikselowym, generatywną muzyką i świątecznym klimatem.</p>
+        <div class="space-y-3">
+          <button id="welcome-create-profile" class="btn btn-primary w-full py-3 text-lg">Utwórz profil</button>
+          <button id="welcome-skip" class="btn btn-secondary w-full py-3">Pomiń na razie</button>
+        </div>
+        <p class="text-xs mt-4" style="color: var(--color-fg-muted);">Wszystkie dane przechowywane lokalnie w przeglądarce. Żadnego logowania, żadnych serwerów.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preset Modal -->
+  <div id="preset-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="preset-title">
+    <div class="modal-content">
+      <div class="p-6 border-b" style="border-color: var(--color-border);">
+        <h2 id="preset-title" class="text-xl font-bold" style="color: var(--color-fg);">Nowy preset</h2>
+      </div>
+      <div class="p-6 space-y-4">
+        <div>
+          <label class="label" for="preset-name">Nazwa presetu</label>
+          <input type="text" id="preset-name" class="input" placeholder="Np. Deep Work 90/20" />
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="label" for="preset-work">Praca (min)</label>
+            <input type="number" id="preset-work" class="input" min="1" max="180" value="25" />
+          </div>
+          <div>
+            <label class="label" for="preset-break">Przerwa (min)</label>
+            <input type="number" id="preset-break" class="input" min="1" max="60" value="5" />
+          </div>
+          <div>
+            <label class="label" for="preset-longbreak">Długa przerwa (min)</label>
+            <input type="number" id="preset-longbreak" class="input" min="5" max="120" value="15" />
+          </div>
+          <div>
+            <label class="label" for="preset-sessions">Sesje przed długą</label>
+            <input type="number" id="preset-sessions" class="input" min="1" max="10" value="4" />
+          </div>
+        </div>
+      </div>
+      <div class="p-6 border-t flex justify-end gap-3" style="border-color: var(--color-border);">
+        <button id="preset-cancel" class="btn btn-secondary">Anuluj</button>
+        <button id="preset-save" class="btn btn-primary">Zapisz</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recovery Success Modal -->
+  <div id="recovery-success-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="recovery-success-title">
+    <div class="modal-content max-w-md text-center">
+      <div class="p-8">
+        <div class="w-16 h-16 mx-auto mb-4 rounded-full flex items-center justify-center text-3xl" style="background: var(--color-break); color: var(--color-bg);">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <h2 id="recovery-success-title" class="text-2xl font-bold mb-2" style="color: var(--color-fg);">Konto odzyskane!</h2>
+        <p style="color: var(--color-fg-muted);">Twój profil, statystyki i odznaki zostały przywrócone.</p>
+        <button id="recovery-success-close" class="btn btn-primary mt-6 w-full">Kontynuuj</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inline Scripts -->
+  <script>
+    // Global state - will be initialized by main.js
+    window.POMODORO_STATE = {
+      initialized: false,
+      profile: null,
+      settings: null,
+      stats: null,
+      badges: [],
+      currentMode: 'work',
+      timeLeft: 25 * 60,
+      totalTime: 25 * 60,
+      isRunning: false,
+      sessionCount: 0,
+      timerInterval: null,
+      animationFrame: null,
+      currentBackground: null,
+      backgrounds: [],
+      language: 'pl',
+      isPixelMode: false,
+      isHolidayMode: false,
+      holidayAuto: false,
+    };
+  </script>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
+
+<style>
+  /* Modal tab styles */
+  .tab-btn {
+    @apply text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] transition-colors border-b-2 border-transparent;
+  }
+  .tab-btn[aria-selected="true"] {
+    @apply text-[var(--color-accent)] border-[var(--color-accent)];
+  }
+  .pixel-mode .tab-btn {
+    @apply rounded-none border-b-2;
+  }
+
+  .tab-panel {
+    @apply animate-fade-in;
+  }
+
+  .theme-option,
+  .holiday-option {
+    @apply transition-all duration-200 cursor-pointer;
+  }
+  .theme-option:hover,
+  .holiday-option:hover {
+    @apply border-[var(--color-accent)];
+  }
+  .theme-option.selected,
+  .holiday-option.selected {
+    @apply border-[var(--color-accent)] ring-2 ring-[var(--color-accent)] ring-offset-2;
+    @apply pixel-mode:ring-0 pixel-mode:border-4 pixel-mode:border-[var(--color-accent)];
+  }
+
+  .bg-option {
+    @apply aspect-square rounded-lg overflow-hidden cursor-pointer border-2 transition-all;
+    @apply pixel-mode:rounded-none pixel-mode:border-2;
+  }
+  .bg-option:hover {
+    @apply ring-2 ring-[var(--color-accent)];
+  }
+  .bg-option.selected {
+    @apply ring-2 ring-[var(--color-accent)] ring-offset-2;
+    @apply pixel-mode:ring-0 pixel-mode:border-4 pixel-mode:border-[var(--color-accent)];
+  }
+  .bg-option canvas {
+    @apply w-full h-full;
+  }
+
+  /* Badge styles in profile */
+  .badge-item {
+    @apply card p-3 text-center transition-all;
+    @apply pixel-mode:border-2 pixel-mode:rounded-none;
+  }
+  .badge-item.earned {
+    @apply border-[var(--color-accent)] bg-[var(--color-accent)]/10;
+  }
+  .badge-item.locked {
+    @apply opacity-50;
+  }
+  .badge-icon {
+    @apply text-3xl mb-1;
+  }
+  .badge-name {
+    @apply font-medium text-sm mb-1;
+  }
+  .badge-desc {
+    @apply text-xs;
+    @apply pixel-mode:text-[0.55rem];
+  }
+
+  /* Sessions list */
+  .session-item {
+    @apply flex items-center justify-between p-3 rounded-lg;
+    @apply pixel-mode:rounded-none pixel-mode:border-2;
+    @apply bg-[var(--color-bg-elevated)] border;
+    @apply pixel-mode:border-[var(--color-border)];
+  }
+  .session-mode {
+    @apply flex items-center gap-2 text-sm font-medium;
+  }
+  .session-mode-dot {
+    @apply w-3 h-3 rounded-full;
+    @apply pixel-mode:rounded-none;
+  }
+  .session-time {
+    @apply text-sm font-mono;
+    @apply pixel-mode:font-[var(--font-pixel)];
+  }
+
+  /* Stat cards */
+  .stat-card {
+    @apply transition-transform hover:scale-[1.02];
+  }
+
+  /* Custom scrollbar for modals */
+  .modal-content::-webkit-scrollbar {
+    width: 6px;
+  }
+  .modal-content::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: 3px;
+  }
+  .pixel-mode .modal-content::-webkit-scrollbar-thumb {
+    border-radius: 0;
+  }
+</style>
