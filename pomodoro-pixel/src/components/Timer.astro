@@ -1,0 +1,208 @@
+---
+// Timer Component - Main timer display with circular progress
+interface Props {
+  mode: 'work' | 'break' | 'longbreak' | 'custom';
+  timeLeft: number;
+  totalTime: number;
+  isRunning: boolean;
+  isPixelMode: boolean;
+  isHolidayMode: boolean;
+  onStart: () => void;
+  onPause: () => void;
+  onReset: () => void;
+  onSkip: () => void;
+  onModeChange: (mode: 'work' | 'break' | 'longbreak' | 'custom') => void;
+}
+---
+<script>
+  // This is a client-side component that will be hydrated
+  // The actual logic is in the main page script
+</script>
+
+<div class="timer-container" id="timer-container">
+  <!-- Circular Progress Ring -->
+  <div class="relative w-64 h-64 sm:w-80 sm:h-80 mx-auto" role="timer" aria-live="polite" aria-label="Pomodoro timer">
+    <svg class="timer-ring w-full h-full" viewBox="0 0 200 200" aria-hidden="true">
+      <!-- Background ring -->
+      <circle
+        class="timer-ring-bg"
+        cx="100"
+        cy="100"
+        r="90"
+      />
+
+      <!-- Progress ring -->
+      <circle
+        class="timer-ring-progress"
+        :class="mode"
+        cx="100"
+        cy="100"
+        r="90"
+        :stroke-dasharray="circumference"
+        :stroke-dashoffset="progressOffset"
+      />
+
+      <!-- Center glow effect (non-pixel) -->
+      <circle
+        v-if="!isPixelMode"
+        class="timer-glow"
+        cx="100"
+        cy="100"
+        r="85"
+        :stroke="modeColor"
+        stroke-width="2"
+        fill="none"
+        :style="{ opacity: glowOpacity, filter: `blur(8px)` }"
+      />
+    </svg>
+
+    <!-- Center content -->
+    <div class="absolute inset-0 flex flex-col items-center justify-center">
+      <!-- Mode label -->
+      <span
+        class="timer-mode-label text-xs sm:text-sm font-medium uppercase tracking-wider mb-2"
+        :class="{ 'pixel-mode': isPixelMode }"
+        style="color: var(--color-fg-muted)"
+      >
+        {{ modeLabel }}
+      </span>
+
+      <!-- Time display -->
+      <time
+        class="timer-display font-mono tabular-nums"
+        :class="{
+          'text-5xl sm:text-7xl': !isPixelMode,
+          'text-4xl sm:text-6xl': isPixelMode,
+          'pixel-mode': isPixelMode,
+        }"
+        :style="{ color: 'var(--color-fg)' }"
+        datetime=""
+      >
+        {{ formattedTime }}
+      </time>
+
+      <!-- Session count (work mode only) -->
+      <span v-if="mode === 'work'" class="mt-2 text-xs text-[var(--color-fg-muted)]">
+        {{ sessionInfo }}
+      </span>
+    </div>
+  </div>
+
+  <!-- Control Buttons -->
+  <div class="timer-controls flex flex-wrap items-center justify-center gap-3 mt-8">
+    <button
+      class="btn btn-primary px-6 py-3 text-lg"
+      @click="toggleTimer"
+      :disabled="false"
+      :aria-label="isRunning ? 'Pauza' : 'Start'"
+    >
+      <span v-if="isRunning" class="flex items-center gap-2">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        {{ t('pause') }}
+      </span>
+      <span v-else class="flex items-center gap-2">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        {{ t('start') }}
+      </span>
+    </button>
+
+    <button
+      class="btn btn-secondary px-4 py-2"
+      @click="skipSession"
+      :aria-label="t('skip')"
+    >
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+      </svg>
+      <span class="hidden sm:inline">{{ t('skip') }}</span>
+    </button>
+
+    <button
+      class="btn btn-secondary px-4 py-2"
+      @click="resetTimer"
+      :aria-label="t('reset')"
+    >
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+      </svg>
+      <span class="hidden sm:inline">{{ t('reset') }}</span>
+    </button>
+  </div>
+
+  <!-- Mode Selector -->
+  <div class="timer-modes flex flex-wrap items-center justify-center gap-2 mt-6" role="tablist" aria-label="Timer modes">
+    <button
+      v-for="m in modes"
+      :key="m.value"
+      class="mode-btn px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200"
+      :class="{
+        'bg-[var(--color-accent)] text-[var(--color-bg)]': mode === m.value,
+        'bg-[var(--color-bg-elevated)] text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-border)]': mode !== m.value,
+        'pixel-mode:border-2 pixel-mode:border-[var(--color-border)] pixel-mode:rounded-none pixel-mode:shadow-[2px_2px_0_0_var(--color-shadow)]': isPixelMode,
+      }"
+      @click="changeMode(m.value)"
+      role="tab"
+      :aria-selected="mode === m.value"
+    >
+      {{ m.label }}
+    </button>
+  </div>
+
+  <!-- Keyboard shortcuts hint -->
+  <div class="shortcuts-hint mt-6 text-xs text-[var(--color-fg-muted)] text-center px-4">
+    <kbd class="px-2 py-0.5 bg-[var(--color-bg-elevated)] rounded border border-[var(--color-border)]">Space</kbd> Start/Pauza &nbsp;
+    <kbd class="px-2 py-0.5 bg-[var(--color-bg-elevated)] rounded border border-[var(--color-border)]">R</kbd> Reset &nbsp;
+    <kbd class="px-2 py-0.5 bg-[var(--color-bg-elevated)] rounded border border-[var(--color-border)]">S</kbd> Pomiń &nbsp;
+    <kbd class="px-2 py-0.5 bg-[var(--color-bg-elevated)] rounded border border-[var(--color-border)]">T</kbd> Motyw
+  </div>
+</div>
+
+<script>
+// This component is designed to be used within a Vue/React-like hydration
+// For Astro, we'll use vanilla JS in the main page. This is the template structure.
+</script>
+
+<style>
+  .timer-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .timer-mode-label {
+    transition: color var(--transition-base);
+  }
+
+  .timer-display {
+    transition: color var(--transition-base);
+  }
+
+  .pixel-mode .timer-mode-label,
+  .pixel-mode .timer-display {
+    font-family: var(--font-pixel) !important;
+  }
+
+  .mode-btn {
+    min-width: 80px;
+  }
+
+  .pixel-mode .mode-btn {
+    min-width: 90px;
+  }
+
+  .shortcuts-hint kbd {
+    font-family: inherit;
+    font-size: 0.7rem;
+  }
+
+  .pixel-mode .shortcuts-hint kbd {
+    font-family: var(--font-pixel) !important;
+    font-size: 0.6rem;
+    padding: 0.15rem 0.4rem;
+  }
+</style>

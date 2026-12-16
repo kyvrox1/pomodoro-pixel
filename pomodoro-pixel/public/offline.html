@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro Pixel - Offline</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, sans-serif;
+      padding: 2rem;
+      text-align: center;
+    }
+    .icon { font-size: 4rem; margin-bottom: 1rem; }
+    h1 { font-size: 2rem; margin-bottom: 1rem; }
+    p { color: #94a3b8; margin-bottom: 2rem; max-width: 400px; }
+    .retry {
+      background: #22d3ee;
+      color: #0f172a;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .retry:hover { background: #06b6d4; }
+  </style>
+</head>
+<body>
+  <div class="icon">🍅</div>
+  <h1>Pomodoro Pixel</h1>
+  <p>Jesteś offline. Aplikacja działa w pełni offline po pierwszym załadowaniu — odśwież stronę, gdy wrócisz online.</p>
+  <button class="retry" onclick="window.location.reload()">Spróbuj ponownie</button>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then(reg => reg.update());
+    }
+  </script>
+</body>
+</html>
