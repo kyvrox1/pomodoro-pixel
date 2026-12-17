@@ -117,16 +117,6 @@ npm run build
 npm run preview
 ```
 
-## 🌐 Deploy na GitHub Pages
-
-1. Fork tego repo
-2. W Settings → Pages wybierz **GitHub Actions** jako source
-3. Push do `main` — workflow automatycznie zbuduje i wdroży stronę
-4. Twoja strona będzie pod `https://TWOJA_NAZWA.github.io/pomodoro-pixel/`
-
-### Custom Domain
-W `astro.config.mjs` zmień `site` na swoją domenę, dodaj plik `CNAME` do `public/`.
-
 ## 🛠️ Stack Technologiczny
 
 | Warstwa | Technologia |
