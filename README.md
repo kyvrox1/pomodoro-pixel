@@ -101,7 +101,7 @@ Wszystkie generowane na Canvas/WebGL:
 
 ```bash
 # Sklonuj repo
-git clone https://github.com/TWOJA_NAZWA/pomodoro-pixel.git
+git clone https://github.com/kyvrox1/pomodoro-pixel.git
 cd pomodoro-pixel
 
 # Zainstaluj zależności
