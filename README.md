@@ -167,15 +167,6 @@ W `src/lib/storage.ts` zmień `DEFAULT_SETTINGS.language`.
 
 MIT License — używaj, modyfikuj, dziel się swobodnie.
 
-## 🤝 Współpraca
-
-PR-y mile widziane! Pomysły:
-- Nowe tła / warianty muzyki
-- Nowe odzniki
--lepsze PWA (Service Worker)
-- Więcej języków
-- Statystyki wizualne (wykresy)
-
 ## 💡 Inspirowane przez
 - [pomodoro.online](https://pomodoro.online)
 - [pomofox.com](https://www.pomofox.com)
